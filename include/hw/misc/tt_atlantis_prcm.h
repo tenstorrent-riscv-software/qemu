@@ -38,6 +38,9 @@ struct TTAtlantisPRCMState {
     MemoryRegion mmio;
 
     uint32_t *regs;
+
+    /* RCPU domain only: boot media order ("sd", "flash" or "uart"). */
+    char *boot_mode;
 };
 
 struct TTAtlantisPRCMClass {

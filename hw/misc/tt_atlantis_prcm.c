@@ -10,7 +10,9 @@
 #include "qemu/bitops.h"
 #include "qapi/error.h"
 #include "qemu/log.h"
+#include "qemu/error-report.h"
 #include "hw/misc/tt_atlantis_prcm.h"
+#include "hw/core/qdev-properties.h"
 #include "trace.h"
 
 #define TO_REG(offset) ((offset) >> 2)
@@ -205,6 +207,24 @@ static void tt_atlantis_prcm_reset_hold(Object *obj, ResetType type)
     memset(s->regs, 0, c->regs_size);
 }
 
+/* Map the "boot-mode" property string to a RCPU_BOOT_MODE_CFG value. */
+static uint32_t tt_atlantis_prcm_boot_mode_value(const char *mode)
+{
+    if (!mode || !strcmp(mode, "sd")) {
+        return RCPU_BOOT_MODE_SD;
+    }
+    if (!strcmp(mode, "nor")) {
+        return RCPU_BOOT_MODE_NOR;
+    }
+    if (!strcmp(mode, "uart")) {
+        return RCPU_BOOT_MODE_UART;
+    }
+
+    warn_report("tt_atlantis_prcm: unknown boot-mode '%s', defaulting to 'sd'",
+                mode);
+    return RCPU_BOOT_MODE_SD;
+}
+
 static void tt_atlantis_prcm_rcpu_reset_hold(Object *obj, ResetType type)
 {
     TTAtlantisPRCMState *s = TT_ATLANTIS_PRCM(obj);
@@ -228,7 +248,8 @@ static void tt_atlantis_prcm_rcpu_reset_hold(Object *obj, ResetType type)
     s->regs[RCPU_PLL_PCIE_EN] = 0;
     s->regs[RCPU_PLL_HSIO_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 0);
     s->regs[RCPU_PLL_PCIE_CFG] = PLL_RESET_VAL(0, 2, 3, 1, 250, 0);
-    s->regs[RCPU_BOOT_MODE_CFG] = RCPU_BOOT_MODE_SD;
+    s->regs[RCPU_BOOT_MODE_CFG] =
+        tt_atlantis_prcm_boot_mode_value(s->boot_mode);
     s->regs[RCPU_PLL_MM_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 1);
     s->regs[RCPU_PLL1_MM_CFG] = PLL_RESET_VAL(0, 1, 2, 1, 50, 1);
     s->regs[RCPU_PLL_I2S_CFG] = PLL_RESET_VAL(0, 1, 6, 6, 33, 0);
@@ -305,6 +326,10 @@ static void tt_atlantis_prcm_class_init(ObjectClass *klass,
     c->ops = &tt_atlantis_prcm_ops;
 }
 
+static const Property tt_atlantis_prcm_rcpu_properties[] = {
+    DEFINE_PROP_STRING("boot-mode", TTAtlantisPRCMState, boot_mode),
+};
+
 static void tt_atlantis_prcm_rcpu_class_init(ObjectClass *klass,
                                              const void *data)
 {
@@ -312,6 +337,7 @@ static void tt_atlantis_prcm_rcpu_class_init(ObjectClass *klass,
     ResettableClass *rc = RESETTABLE_CLASS(klass);
     TTAtlantisPRCMClass *c = TT_ATLANTIS_PRCM_CLASS(klass);
 
+    device_class_set_props(dc, tt_atlantis_prcm_rcpu_properties);
     dc->desc = "Tenstorrent Atlantis RCPU PRCM Controller";
     rc->phases.hold = tt_atlantis_prcm_rcpu_reset_hold;
     c->domain = TT_ATLANTIS_PRCM_DOMAIN_RCPU;
