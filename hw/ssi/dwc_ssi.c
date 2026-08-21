@@ -363,14 +363,20 @@ static uint32_t dwc_ssi_send_frame(DwcSsiState *s,
                                    uint32_t tx)
 {
     uint32_t mask = dwc_ssi_frame_masked(s);
-    uint32_t rx;
+    uint32_t dfs = FIELD_EX32(s->regs[R_CTRLR0], CTRLR0, DFS);
+    uint32_t frame_bytes = DIV_ROUND_UP(dfs + 1, 8);
+
+    uint32_t rx = 0;
 
     tx &= mask;
 
     if (FIELD_EX32(s->regs[R_CTRLR0], CTRLR0, SRL)) {
         rx = tx;
     } else {
-        rx = ssi_transfer(s->spi, tx);
+        for (int i = frame_bytes - 1; i >= 0; i--) {
+            rx = (rx << 8) |
+                 (ssi_transfer(s->spi, (tx >> (i * 8)) & 0xff) & 0xff);
+        }
     }
 
     return rx & mask;
