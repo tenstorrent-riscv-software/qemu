@@ -1,0 +1,107 @@
+# Build qemu-system-riscv64 with the tt-atlantis machine and publish it as a
+# tarball, for other projects (e.g. HILT) to use in their CI.
+#
+# Every run uploads the tarball as a workflow artifact. A push to the branch
+# also replaces the rolling "tt-atlantis-latest" release with it, which gives
+# a stable download URL:
+#
+#   https://github.com/<owner>/qemu/releases/download/tt-atlantis-latest/qemu-tt-atlantis-x86_64.tar.xz
+#
+# The tarball unpacks to qemu-tt-atlantis/ with qemu-system-riscv64 at the top
+# and the firmware files under share/qemu. Run it with -L qemu-tt-atlantis/share/qemu.
+
+name: tt-atlantis
+
+on:
+  push:
+    branches: [tt-atlantis]
+  workflow_dispatch:
+
+# Read-only by default. Only the release job below gets a write token.
+permissions:
+  contents: read
+
+env:
+  TARBALL: qemu-tt-atlantis-x86_64.tar.xz
+  RELEASE_TAG: tt-atlantis-latest
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential ninja-build pkg-config git flex bison \
+            python3 python3-venv libglib2.0-dev zlib1g-dev
+
+      # Only what is needed to emulate the machine: no display, network,
+      # block or audio backends. The result depends on glib and zlib only.
+      - name: Configure
+        run: |
+          mkdir build
+          cd build
+          ../configure \
+            --target-list=riscv64-softmmu \
+            --without-default-features \
+            --enable-tcg \
+            --enable-fdt=internal \
+            --disable-docs \
+            --prefix=/usr
+
+      - name: Build
+        run: ninja -C build
+
+      - name: Package
+        run: |
+          DESTDIR="$PWD/stage" ninja -C build install
+          mkdir qemu-tt-atlantis
+          cp stage/usr/bin/qemu-system-riscv64 qemu-tt-atlantis/
+          cp -r stage/usr/share qemu-tt-atlantis/
+          git rev-parse HEAD > qemu-tt-atlantis/COMMIT
+          tar -cJf "$TARBALL" qemu-tt-atlantis
+          sha256sum "$TARBALL" | tee "$TARBALL.sha256" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Smoke test
+        run: |
+          qemu-tt-atlantis/qemu-system-riscv64 --version
+          qemu-tt-atlantis/qemu-system-riscv64 -M help | grep tt-atlantis
+
+      - name: Upload tarball
+        uses: actions/upload-artifact@v7
+        with:
+          name: qemu-tt-atlantis
+          path: |
+            ${{ env.TARBALL }}
+            ${{ env.TARBALL }}.sha256
+          if-no-files-found: error
+
+  # Replace the rolling release with the tarball the build job produced.
+  release:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download tarball
+        uses: actions/download-artifact@v7
+        with:
+          name: qemu-tt-atlantis
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --cleanup-tag --yes || true
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease \
+            --title "tt-atlantis QEMU build" \
+            --notes "qemu-system-riscv64 built from $GITHUB_SHA on ubuntu-24.04." \
+            "$TARBALL" "$TARBALL.sha256"
