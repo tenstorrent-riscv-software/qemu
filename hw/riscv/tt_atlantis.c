@@ -683,9 +683,6 @@ static void tt_rcpu_cluster_realize(DeviceState *dev, Error **errp)
             error_setg(errp, "could not load bootrom image '%s'", rc->bootrom_image);
             return;
         }
-    } else {
-        /* no bootrom image is provided, don't let the core run */
-        CPU(&rc->cpus.harts[0])->start_powered_off = true;
     }
 }
 
