@@ -29,6 +29,10 @@
 #include "hw/intc/riscv_aclint.h"
 #include "hw/misc/tt_atlantis_prcm.h"
 #include "hw/rtc/ds1338.h"
+#include "hw/ssi/ssi.h"
+#include "hw/ssi/dwc_ssi.h"
+#include "system/block-backend.h"
+#include "system/blockdev.h"
 
 #include "system/system.h"
 #include "system/device_tree.h"
@@ -795,6 +799,8 @@ static void tt_atlantis_soc_init(Object *obj)
         object_initialize_child(obj, "i2c[*]", &s->i2c[i],
                                 TYPE_DESIGNWARE_I2C);
     }
+
+    object_initialize_child(obj, "qspi", &s->qspi, TYPE_DWC_SSI);
 }
 
 /*
@@ -1032,6 +1038,36 @@ static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
                                     sysbus_mmio_get_region(sbd, 0));
         sysbus_connect_irq(sbd, 0,
                            qdev_get_gpio_in(s->irqchip, TT_ATL_I2C0_IRQ + i));
+    }
+
+    /*
+     * QSPI controller with a NOR flash, backed by the first -drive if=mtd.
+     * It is only mapped into the RCPU memory view for now.
+     */
+    if (s->has_rcpu) {
+        SysBusDevice *sbd = SYS_BUS_DEVICE(&s->qspi);
+        DriveInfo *di = drive_get(IF_MTD, 0, 0);
+        DeviceState *flash;
+
+        qdev_prop_set_uint32(DEVICE(&s->qspi), "num-cs", 1);
+        qdev_prop_set_uint32(DEVICE(&s->qspi), "fifo-depth", 256);
+        if (!sysbus_realize(sbd, errp)) {
+            return;
+        }
+        memory_region_add_subregion(&rc->memory, rc->memmap[TT_ATL_QSPI].base,
+                                    sysbus_mmio_get_region(sbd, 0));
+
+        flash = qdev_new("n25q256a11");
+        if (di) {
+            qdev_prop_set_drive_err(flash, "drive", blk_by_legacy_dinfo(di),
+                                    &error_fatal);
+        }
+        qdev_realize_and_unref(flash, qdev_get_child_bus(DEVICE(&s->qspi),
+                                                         "spi"),
+                               &error_fatal);
+        qdev_connect_gpio_out_named(DEVICE(&s->qspi), "cs", 0,
+                                    qdev_get_gpio_in_named(flash, SSI_GPIO_CS,
+                                                           0));
     }
 }
 

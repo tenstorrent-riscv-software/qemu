@@ -14,6 +14,7 @@
 #include "hw/i2c/designware_i2c.h"
 #include "hw/intc/riscv_imsic.h"
 #include "hw/misc/tt_atlantis_prcm.h"
+#include "hw/ssi/dwc_ssi.h"
 #include "hw/char/dw8250.h"
 #include "hw/cpu/cluster.h"
 #include "hw/misc/unimp.h"
@@ -84,6 +85,7 @@ struct TTAtlantisSoCState {
     DesignWareI2CState i2c[TT_ATL_NUM_I2C];
     DW8250State uart[TT_ATL_NUM_UARTS];
     TTAtlantisPRCMState prcm[TT_ATL_NUM_PRCM];
+    DwcSsiState qspi;
 
     bool has_rcpu;              /* Enable RCPU */
     char *rcpu_bootrom_image;    /* RCPU boot ROM image */
