@@ -796,8 +796,6 @@ static void tt_atlantis_soc_init(Object *obj)
         object_initialize_child(obj, "i2c[*]", &s->i2c[i],
                                 TYPE_DESIGNWARE_I2C);
     }
-
-    object_initialize_child(obj, "qspi", &s->qspi, TYPE_DWC_SSI);
 }
 
 /*
@@ -1042,9 +1040,12 @@ static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
      * It is only mapped into the RCPU memory view for now.
      */
     if (s->has_rcpu) {
-        SysBusDevice *sbd = SYS_BUS_DEVICE(&s->qspi);
+        SysBusDevice *sbd;
         DriveInfo *di = drive_get(IF_MTD, 0, 0);
         DeviceState *flash;
+
+        object_initialize_child(OBJECT(s), "qspi", &s->qspi, TYPE_DWC_SSI);
+        sbd = SYS_BUS_DEVICE(&s->qspi);
 
         qdev_prop_set_uint32(DEVICE(&s->qspi), "num-cs", 1);
         qdev_prop_set_uint32(DEVICE(&s->qspi), "fifo-depth", 256);
