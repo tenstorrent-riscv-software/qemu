@@ -29,6 +29,7 @@
 #include "hw/intc/riscv_aclint.h"
 #include "hw/misc/tt_atlantis_prcm.h"
 #include "hw/rtc/ds1338.h"
+#include "hw/sd/sd.h"
 #include "hw/ssi/ssi.h"
 #include "hw/ssi/dwc_ssi.h"
 #include "system/block-backend.h"
@@ -1066,6 +1067,46 @@ static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
         qdev_connect_gpio_out_named(DEVICE(&s->qspi), "cs", 0,
                                     qdev_get_gpio_in_named(flash, SSI_GPIO_CS,
                                                            0));
+    }
+
+    /*
+     * SDIO0, the SD host controller the RCPU boots from. It is only mapped
+     * into the RCPU memory view for now.
+     *
+     * The SoC has two eMMC host controllers ahead of its two SD ones, so the
+     * card in SDIO0 is backed by the third -drive if=sd, index 2.
+     */
+    if (s->has_rcpu) {
+        SysBusDevice *sbd;
+        DriveInfo *di = drive_get(IF_SD, 0, TT_ATL_SDIO0_DRIVE_UNIT);
+
+        object_initialize_child(OBJECT(s), "sdio0", &s->sdio0,
+                                TYPE_SYSBUS_SDHCI);
+        sbd = SYS_BUS_DEVICE(&s->sdio0);
+
+        /*
+         * 52 MHz base and timeout clocks, 512 byte blocks, SDMA and ADMA2
+         * with 64 bit addresses, high speed, 3.3V and 1.8V, removable card.
+         */
+        qdev_prop_set_uint64(DEVICE(&s->sdio0), "capareg", 0x157834b4ULL);
+        qdev_prop_set_uint8(DEVICE(&s->sdio0), "sd-spec-version", 3);
+        qdev_prop_set_uint8(DEVICE(&s->sdio0), "uhs", UHS_I);
+        if (!sysbus_realize(sbd, errp)) {
+            return;
+        }
+        memory_region_add_subregion(&rc->memory,
+                                    rc->memmap[TT_ATL_SDHCI0].base,
+                                    sysbus_mmio_get_region(sbd, 0));
+
+        if (di) {
+            DeviceState *card = qdev_new(TYPE_SD_CARD);
+
+            qdev_prop_set_drive_err(card, "drive", blk_by_legacy_dinfo(di),
+                                    &error_fatal);
+            qdev_realize_and_unref(card, qdev_get_child_bus(DEVICE(&s->sdio0),
+                                                            "sd-bus"),
+                                   &error_fatal);
+        }
     }
 }
 

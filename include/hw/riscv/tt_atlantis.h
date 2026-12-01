@@ -14,6 +14,7 @@
 #include "hw/i2c/designware_i2c.h"
 #include "hw/intc/riscv_imsic.h"
 #include "hw/misc/tt_atlantis_prcm.h"
+#include "hw/sd/sdhci.h"
 #include "hw/ssi/dwc_ssi.h"
 #include "hw/char/dw8250.h"
 #include "hw/cpu/cluster.h"
@@ -35,6 +36,9 @@ OBJECT_DECLARE_SIMPLE_TYPE(TTRCPUClusterState, TT_RCPU_CLUSTER)
 #define TT_ATL_NUM_I2C 5
 #define TT_ATL_NUM_PRCM 4
 #define TT_ATL_NUM_UARTS 5
+
+/* Unit of the -drive if=sd that backs the SD card in SDIO0 */
+#define TT_ATL_SDIO0_DRIVE_UNIT 2
 
 struct TTAscalonClusterState {
     /*< private >*/
@@ -86,6 +90,7 @@ struct TTAtlantisSoCState {
     DW8250State uart[TT_ATL_NUM_UARTS];
     TTAtlantisPRCMState prcm[TT_ATL_NUM_PRCM];
     DwcSsiState qspi;
+    SDHCIState sdio0;
 
     bool has_rcpu;              /* Enable RCPU */
     char *rcpu_bootrom_image;    /* RCPU boot ROM image */
