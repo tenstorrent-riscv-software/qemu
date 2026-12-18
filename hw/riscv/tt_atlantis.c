@@ -65,6 +65,7 @@ static const MemMapEntry tt_atlantis_memmap[] = {
     [TT_ATL_DDR_LO] =           { 0x00000000,    0x80000000 },
     [TT_ATL_BOOTROM] =          { 0x80000000,        0x2000 },
     [TT_ATL_MIMSIC] =           { 0xa0000000,      0x200000 },
+    [TT_ATL_CPL_SRAM] =         { 0xa2140000,       0x10000 },
     [TT_ATL_ACLINT] =           { 0xa2180000,       0x10000 },
     [TT_ATL_SIMSIC] =           { 0xa4000000,      0x200000 },
     [TT_ATL_MAPLIC] =           { 0xcc000000,     0x4000000 },
@@ -109,6 +110,7 @@ static const MemMapEntry tt_atlantis_rcpu_memmap[] = {
     [TT_ATL_SPACC] =             { 0x50800000,   0x100000 },
     [TT_ATL_DDR_LO] =            { 0x60000000, 0x40000000 },
     [TT_ATL_MIMSIC] =            { 0xa0000000,  0x8000000 },
+    [TT_ATL_CPL_SRAM] =          { 0xa2140000,    0x10000 },
     [TT_ATL_PRCM_PCIE] =         { 0xa8000000,    0x10000 },
     [TT_ATL_PRCM_MM] =           { 0xb0000000,   0x100000 },
     [TT_ATL_SDHCI0] =            { 0xb4020000,    0x10000 },
@@ -912,6 +914,22 @@ static void tt_atlantis_soc_realize(DeviceState *dev, Error **errp)
                              0, lo_ram_size);
     memory_region_add_subregion(&ac->memory,
                                 ac->memmap[TT_ATL_DDR_LO].base, &s->ram_lo);
+
+    /* CPL SRAM */
+    if (!memory_region_init_ram(&s->cpl_sram, OBJECT(s), "tt-cpl.sram",
+                                ac->memmap[TT_ATL_CPL_SRAM].size, errp)) {
+        return;
+    }
+    memory_region_add_subregion(&ac->memory,
+                                ac->memmap[TT_ATL_CPL_SRAM].base,
+                                &s->cpl_sram);
+    if (s->has_rcpu) {
+        create_alias(OBJECT(s), &rc->memory, &s->cpl_sram,
+                     rc->memmap[TT_ATL_CPL_SRAM].size,
+                     rc->memmap[TT_ATL_CPL_SRAM].base,
+                     "tt-rcpu.cpl-sram");
+    }
+
     if (s->has_rcpu) {
         /*
          * The RCPU has a 1G view of lower DDR. DDR low size can be configured by

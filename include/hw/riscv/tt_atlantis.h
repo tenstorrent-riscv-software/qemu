@@ -84,6 +84,7 @@ struct TTAtlantisSoCState {
     MemoryRegion *dram;
     MemoryRegion ram_hi;
     MemoryRegion ram_lo;
+    MemoryRegion cpl_sram;
 
     DeviceState *irqchip;
     DesignWareI2CState i2c[TT_ATL_NUM_I2C];
@@ -125,6 +126,7 @@ enum {
 enum {
     TT_ATL_ACLINT,
     TT_ATL_BOOTROM,
+    TT_ATL_CPL_SRAM,
     TT_ATL_DDR_LO,
     TT_ATL_DDR_HI,
     TT_ATL_GPIO,
